@@ -27,6 +27,12 @@ def _log(msg):
     print(msg, file=sys.stderr, flush=True)
 
 
+def _say(a):
+    """print, to stdout; or to stderr when --json - puts the JSON itself on stdout."""
+    out = sys.stderr if getattr(a, "json", None) == "-" else sys.stdout
+    return lambda *args: print(*args, file=out, flush=True)
+
+
 def _progress(a):
     """Where per-point progress goes: stderr, or nowhere with --quiet."""
     return None if a.quiet else _log
@@ -142,6 +148,7 @@ def cmd_near(a):
 def _check_one(src, a, cat, cal, multi):
     from .segment import check_segment, infer_volume, load_surface, plot_check, to_point_collections
 
+    say = _say(a)
     surf = load_surface(src)
     vol = infer_volume(surf, cat, a.scroll, a.volume)
     if vol.surface is None:
@@ -151,17 +158,17 @@ def _check_one(src, a, cat, cal, multi):
          f"scoring {min(a.points, len(surf.zyx))} points")
     res = check_segment(surf, vol, cal, a.points, a.workers, log=_progress(a))
     s = res["summary"]
-    print(f"{s['segment']}: {s['verdict'].upper()}")
+    say(f"{s['segment']}: {s['verdict'].upper()}")
     if s["errors"]:
-        print(f"  could not score {len(res['points']) - s['n_points']} point(s): {s['errors'][0]}")
+        say(f"  could not score {len(res['points']) - s['n_points']} point(s): {s['errors'][0]}")
     if s["n_points"]:
         n_clean = round(s["frac_clean"] * s["n_points"])
-        print(f"  median score {s['median_score']:+.2f} (clean above {s['threshold']:.2f}); "
+        say(f"  median score {s['median_score']:+.2f} (clean above {s['threshold']:.2f}); "
               f"{n_clean} of {s['n_points']} scored points clean")
     if s["trouble_spots"]:
-        print("  crushed papyrus (score < 0) at x y z: " + "; ".join(" ".join(map(str, p)) for p in s["trouble_spots"][:6]))
+        say("  crushed papyrus (score < 0) at x y z: " + "; ".join(" ".join(map(str, p)) for p in s["trouble_spots"][:6]))
     if s["no_papyrus"]:
-        print(f"  no papyrus in the CT around {len(s['no_papyrus'])} of {len(res['points'])} points (the segment leaves "
+        say(f"  no papyrus in the CT around {len(s['no_papyrus'])} of {len(res['points'])} points (the segment leaves "
               "the scroll or the scan there): " + "; ".join(" ".join(map(str, p)) for p in s["no_papyrus"][:6]))
 
     def target(opt, suffix):  # with several segments, each output option names a folder
@@ -172,21 +179,24 @@ def _check_one(src, a, cat, cal, multi):
         Path(opt).mkdir(parents=True, exist_ok=True)
         return Path(opt) / f"{s['segment']}{suffix}"
 
-    if (f := target(a.json, ".json")):
+    if a.json == "-":  # one JSON document per line on stdout, e.g. for jq
+        print(json.dumps(res, default=float), flush=True)
+    elif (f := target(a.json, ".json")):
         f.write_text(json.dumps(res, indent=1, default=float))
-        print(f"  details -> {f}")
+        say(f"  details -> {f}")
     if (f := target(a.png, ".png")):
         plot_check(surf, res, f)
-        print(f"  map -> {f}")
+        say(f"  map -> {f}")
     if (f := target(a.vc3d, ".vc3d_points.json")):
         f.write_text(json.dumps(to_point_collections(res), indent=1))
-        print(f"  VC3D point collections -> {f}")
+        say(f"  VC3D point collections -> {f}")
     return s
 
 
 def cmd_check_segment(a):
     import csv
 
+    say = _say(a)
     cat, cal = _catalog(a), _calibration(a.calibration)
     multi = len(a.segment) > 1
     done = []
@@ -196,13 +206,13 @@ def cmd_check_segment(a):
         except (ValueError, FileNotFoundError, KeyError, OSError) as e:
             if not multi:
                 raise SystemExit(f"{src}: {e}")
-            print(f"{src}: skipped ({e})")
+            say(f"{src}: skipped ({e})")
     if multi and done:
-        print(f"\n{'segment':<48}{'median':>8}{'clean':>7}  verdict")
+        say(f"\n{'segment':<48}{'median':>8}{'clean':>7}  verdict")
         for s in sorted(done, key=lambda s: -np.nan_to_num(s["median_score"], nan=-9)):
-            print(f"{s['segment'][:47]:<48}{s['median_score']:>+8.2f}{s['frac_clean']:>7.0%}  {s['verdict']}")
+            say(f"{s['segment'][:47]:<48}{s['median_score']:>+8.2f}{s['frac_clean']:>7.0%}  {s['verdict']}")
         follows = sum(s["verdict"].endswith("follows the sheet") for s in done)
-        print(f"{follows} of {len(done)} likely follow their sheet")
+        say(f"{follows} of {len(done)} likely follow their sheet")
     if a.csv and done:
         cols = ["segment", "scroll", "volume", "verdict", "median_score", "frac_clean", "n_points", "n_nodes", "area_cm2"]
         with open(a.csv, "w", newline="") as f:
@@ -210,7 +220,7 @@ def cmd_check_segment(a):
             w.writeheader()
             for s in done:
                 w.writerow({**s, "no_papyrus": len(s["no_papyrus"])})
-        print(f"summary -> {a.csv}")
+        say(f"summary -> {a.csv}")
     if a.fail_on_cross:
         bad = len(a.segment) - sum(s["verdict"].endswith("follows the sheet") for s in done)
         if bad:
@@ -302,7 +312,8 @@ def main(argv=None):
     p.add_argument("--volume", help="CT volume id the segment was traced on (inferred from meta.json or the path)")
     p.add_argument("--points", type=_positive, default=12, help="points to score, spread over the surface (default 12)")
     p.add_argument("--workers", type=_positive, default=4)
-    p.add_argument("--json", help="write every point's score and features here (a folder, with several segments)")
+    p.add_argument("--json", help="write every point's score and features here (a folder, with several segments; "
+                   "'-' for one JSON line per segment on stdout)")
     p.add_argument("--png", help="draw a map of the segment coloured by score, needs matplotlib (a folder, with "
                    "several segments)")
     p.add_argument("--vc3d", help="write the scored points as VC3D point collections (a folder, with several segments)")

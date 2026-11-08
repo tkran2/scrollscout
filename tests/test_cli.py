@@ -133,3 +133,13 @@ def test_version_matches_pyproject(capsys):
     with pytest.raises(SystemExit):
         main(["--version"])
     assert capsys.readouterr().out.strip() == f"scrollscout {__version__}"
+
+
+def test_json_to_stdout_keeps_stdout_machine_readable(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(segment, "features_at_many", fake_features)
+    good, bad = tifxyz(tmp_path / "good.tifxyz", 3000), tifxyz(tmp_path / "bad.tifxyz", 9000)
+    main(["check-segment", str(good), str(bad), *VOL, "--workers", "1", "--json", "-"])
+    captured = capsys.readouterr()
+    docs = [json.loads(line) for line in captured.out.splitlines()]  # every stdout line is JSON
+    assert [d["summary"]["verdict"] for d in docs] == ["likely follows the sheet", "likely cuts across layers"]
+    assert "1 of 2 likely follow their sheet" in captured.err and not (tmp_path / "-").exists()
