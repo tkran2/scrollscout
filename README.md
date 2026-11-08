@@ -238,6 +238,9 @@ scrollscout export-vc3d PHerc0306B.json
 scrollscout atlas --out atlas/
 ```
 
+Runnable scripts for two common jobs (triaging a VC3D project's segments, finding seeds around a text find)
+are in [`examples/`](examples/).
+
 No GPU, no VC3D install, no full-volume downloads: everything streams chunk by chunk from
 `s3://vesuvius-challenge-open-data` over HTTPS (public, no account). Chunks are cached in
 `~/.cache/scrollscout` (set `SCROLLSCOUT_CACHE` to move it, or `SCROLLSCOUT_NO_CACHE=1` to stream only).
