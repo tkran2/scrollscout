@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,19 +49,27 @@ def default_cache_dir() -> Path:
     return Path(os.environ.get("SCROLLSCOUT_CACHE", Path.home() / ".cache" / "scrollscout"))
 
 
+RETRIES = 4
+BACKOFF_S = 0.5  # wait 0.5 s, 1 s, 2 s between attempts
+
+
 def _get(url: str, timeout: float = 60.0) -> bytes | None:
-    for attempt in range(4):
+    """GET a URL: its bytes, or None for a missing object (403/404). Network errors, throttling (429) and
+    server errors (5xx) are retried with exponential backoff before giving up."""
+    for attempt in range(RETRIES):
+        if attempt:
+            time.sleep(BACKOFF_S * 2 ** (attempt - 1))
         try:
             r = _session().get(url, timeout=timeout)
         except requests.RequestException:
-            if attempt == 3:
+            if attempt == RETRIES - 1:
                 raise
             continue
         if r.status_code == 200:
             return r.content
         if r.status_code in (403, 404):
             return None  # missing chunk: zarr fill value
-        if attempt == 3:
+        if attempt == RETRIES - 1:
             r.raise_for_status()
     return None
 

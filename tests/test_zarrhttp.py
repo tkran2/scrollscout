@@ -65,3 +65,45 @@ def test_missing_chunks_are_fill_value_and_regions_clip(patched):
 def test_s3_url_conversion():
     assert to_https("s3://vesuvius-challenge-open-data/PHerc0268/volumes/x.zarr/") == \
         "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0268/volumes/x.zarr"
+
+
+class _Resp:
+    def __init__(self, code, content=b""):
+        self.status_code, self.content = code, content
+
+    def raise_for_status(self):
+        raise zarrhttp.requests.HTTPError(f"HTTP {self.status_code}")
+
+
+def _flaky_session(monkeypatch, replies):
+    """A session whose successive GETs return (or raise) the given replies; returns the sleeps taken."""
+    sleeps = []
+    monkeypatch.setattr(zarrhttp.time, "sleep", sleeps.append)
+
+    class Session:
+        def get(self, url, timeout):
+            r = replies.pop(0)
+            if isinstance(r, Exception):
+                raise r
+            return r
+
+    monkeypatch.setattr(zarrhttp, "_session", lambda: Session())
+    return sleeps
+
+
+def test_get_backs_off_and_retries_transient_failures(monkeypatch):
+    sleeps = _flaky_session(monkeypatch, [zarrhttp.requests.ConnectionError("reset"), _Resp(503), _Resp(200, b"ok")])
+    assert zarrhttp._get("https://example.test/a") == b"ok"
+    assert sleeps == [0.5, 1.0]
+
+
+def test_get_missing_object_is_none_without_retrying(monkeypatch):
+    sleeps = _flaky_session(monkeypatch, [_Resp(404)])
+    assert zarrhttp._get("https://example.test/missing") is None and sleeps == []
+
+
+def test_get_gives_up_after_the_last_attempt(monkeypatch):
+    sleeps = _flaky_session(monkeypatch, [_Resp(503)] * 4)
+    with pytest.raises(zarrhttp.requests.HTTPError):
+        zarrhttp._get("https://example.test/down")
+    assert sleeps == [0.5, 1.0, 2.0]
