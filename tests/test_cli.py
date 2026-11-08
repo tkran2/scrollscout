@@ -156,3 +156,15 @@ def test_segments_lists_checkable_segments_and_their_urls(monkeypatch, capsys):
     main(["segments", "PHerc0800"])
     out = capsys.readouterr().out
     assert "seg1" in out and "20250521135224" in out and "1 segment(s)" in out
+
+
+def test_python_dash_m_runs_the_command_line():
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from scrollscout import __version__
+
+    root = Path(__file__).resolve().parents[1]
+    out = subprocess.run([sys.executable, "-m", "scrollscout", "--version"], cwd=root, capture_output=True, text=True)
+    assert out.returncode == 0 and out.stdout.strip() == f"scrollscout {__version__}"
