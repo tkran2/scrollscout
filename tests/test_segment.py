@@ -175,3 +175,10 @@ def test_segment_key_accepts_every_way_of_naming_a_segment(monkeypatch):
         segment.segment_key("s3://vesuvius-challenge-open-data/PHerc0800/segments/nothing-here/")
     with pytest.raises(ValueError, match="not in the open-data bucket"):
         segment.segment_key("https://example.com/PHerc0800/segments/seg1/")
+
+
+def test_tifxyz_with_mismatched_grids_gets_a_clear_error(tmp_path):
+    seg = write_tifxyz(tmp_path / "seg.tifxyz")
+    tifffile.imwrite(seg / "z.tif", np.zeros((10, 10), np.float32))
+    with pytest.raises(ValueError, match="must be 2-D grids of one shape"):
+        load_surface(str(seg))

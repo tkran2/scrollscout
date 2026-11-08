@@ -58,6 +58,9 @@ def read_tifxyz(folder) -> Surface:
         raise ImportError("reading tifxyz needs tifffile and imagecodecs: pip install tifffile imagecodecs") from e
     folder = Path(folder)
     X, Y, Z = (tifffile.imread(folder / f"{a}.tif").astype(np.float64) for a in "xyz")
+    if not X.shape == Y.shape == Z.shape or X.ndim != 2:
+        raise ValueError(f"{folder}: x.tif, y.tif and z.tif must be 2-D grids of one shape, got "
+                         f"{X.shape}, {Y.shape} and {Z.shape}")
     ok = (X >= 0) & (Y >= 0) & (Z >= 0) & np.isfinite(X) & np.isfinite(Y) & np.isfinite(Z)
     rr, cc = np.nonzero(ok)
     meta = json.loads((folder / "meta.json").read_text()) if (folder / "meta.json").exists() else {}
