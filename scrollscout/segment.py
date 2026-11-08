@@ -17,12 +17,13 @@ import json
 import os
 import re
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
-from .catalog import Catalog, Volume, list_prefixes
+from .catalog import BUCKET_S3, Catalog, Volume, list_prefixes
 from .scout import Calibration, features_at_many, validated_scan
 from .zarrhttp import BUCKET_HTTPS, _get, default_cache_dir, to_https
 
@@ -164,6 +165,31 @@ def load_surface(src: str) -> Surface:
         if inner:
             p = inner[0]
     return read_tifxyz(p)
+
+
+def published_segments(catalog: Catalog, scroll: str | None = None, workers: int = 16) -> list[dict]:
+    """Every segment in the open-data bucket (of one scroll, or of all) with a tifxyz mesh traced on a volume that
+    has a published surface prediction: scroll, segment, volume, voxel size, whether the scan is of a type the
+    score was validated on, and the segment's address."""
+    jobs = [(s, seg) for s in ([scroll] if scroll else catalog.scrolls()) for seg in list_prefixes(f"{s}/segments/")]
+
+    def probe(job):
+        s, seg = job
+        tif = [m for m in list_prefixes(seg + "mesh/") if m.rstrip("/").endswith(".tifxyz")]
+        m = re.search(r"-on-(\d{14})", tif[0]) if tif else None
+        if not m:
+            return None
+        try:
+            vol = catalog.volume(s, m.group(1))
+        except KeyError:
+            return None
+        if vol.surface is None:
+            return None
+        return {"scroll": s, "segment": seg.rstrip("/").split("/")[-1], "volume": vol.volume,
+                "voxel_um": vol.voxel_um, "validated": validated_scan(vol), "url": f"{BUCKET_S3}/{seg}"}
+
+    with ThreadPoolExecutor(workers) as ex:
+        return sorted((r for r in ex.map(probe, jobs) if r), key=lambda r: (r["scroll"], r["segment"]))
 
 
 def infer_volume(surface: Surface, catalog: Catalog, scroll: str | None = None, volume: str | None = None) -> Volume:

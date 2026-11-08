@@ -182,3 +182,24 @@ def test_tifxyz_with_mismatched_grids_gets_a_clear_error(tmp_path):
     tifffile.imwrite(seg / "z.tif", np.zeros((10, 10), np.float32))
     with pytest.raises(ValueError, match="must be 2-D grids of one shape"):
         load_surface(str(seg))
+
+
+def fake_listing(monkeypatch):
+    """A bucket with three segment folders for PHerc0800: one checkable, one on an unknown scan, one without a mesh."""
+    from scrollscout import segment
+
+    tree = {
+        "PHerc0800/segments/": ["PHerc0800/segments/seg1/", "PHerc0800/segments/seg2/", "PHerc0800/segments/raw/"],
+        "PHerc0800/segments/seg1/mesh/": ["PHerc0800/segments/seg1/mesh/seg1-on-20250521135224-8.64um.tifxyz/"],
+        "PHerc0800/segments/seg2/mesh/": ["PHerc0800/segments/seg2/mesh/seg2-on-19990101000000-8.64um.tifxyz/"],
+    }
+    monkeypatch.setattr(segment, "list_prefixes", lambda prefix: tree.get(prefix, []))
+
+
+def test_published_segments_keeps_only_checkable_ones(monkeypatch):
+    from scrollscout.segment import published_segments
+
+    fake_listing(monkeypatch)
+    rows = published_segments(Catalog.load(), "PHerc0800")
+    assert [(r["segment"], r["volume"], r["validated"]) for r in rows] == [("seg1", "20250521135224", True)]
+    assert rows[0]["url"] == "s3://vesuvius-challenge-open-data/PHerc0800/segments/seg1/"

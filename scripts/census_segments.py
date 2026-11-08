@@ -12,9 +12,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import re
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -22,35 +20,14 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scrollscout.catalog import Catalog, list_prefixes  # noqa: E402
-from scrollscout.scout import Calibration, validated_scan  # noqa: E402
-from scrollscout.segment import FOLLOWS, check_segment, infer_volume, load_surface  # noqa: E402
-
-BUCKET = "s3://vesuvius-challenge-open-data"
-
+from scrollscout.catalog import Catalog  # noqa: E402
+from scrollscout.scout import Calibration  # noqa: E402
+from scrollscout.segment import FOLLOWS, check_segment, infer_volume, load_surface, published_segments  # noqa: E402
 
 def checkable(cat: Catalog) -> tuple[list[dict], list[dict]]:
-    """Every published segment with a tifxyz mesh on a volume that has a surface prediction, split into
-    those on the scan types the score was validated on (8.6-9.4 um) and the rest."""
-    jobs = [(s, seg) for s in cat.scrolls() for seg in list_prefixes(f"{s}/segments/")]
-
-    def probe(job):
-        scroll, seg = job
-        tif = [m for m in list_prefixes(seg + "mesh/") if m.rstrip("/").endswith(".tifxyz")]
-        m = re.search(r"-on-(\d{14})", tif[0]) if tif else None
-        if not m:
-            return None
-        try:
-            vol = cat.volume(scroll, m.group(1))
-        except KeyError:
-            return None
-        if vol.surface is None:
-            return None
-        return {"scroll": scroll, "segment": seg.rstrip("/").split("/")[-1], "volume": vol.volume,
-                "voxel_um": vol.voxel_um, "validated": validated_scan(vol), "url": f"{BUCKET}/{seg}"}
-
-    with ThreadPoolExecutor(16) as ex:
-        found = sorted((r for r in ex.map(probe, jobs) if r), key=lambda r: (r["scroll"], r["segment"]))
+    """Every published segment that can be checked, split into those on the scan types the score was
+    validated on (8.6-9.4 um) and the rest."""
+    found = published_segments(cat)
     return [r for r in found if r["validated"]], [r for r in found if not r["validated"]]
 
 
