@@ -45,3 +45,9 @@ def test_empty_cube_gives_nan_not_crash():
     assert np.isnan(f["pred_planarity"])
     g = ct_features(np.zeros((64, 64, 64), np.uint8))
     assert np.isnan(g["ct_planarity"])
+
+
+def test_progress_clock():
+    from scrollscout.scout import clock
+
+    assert [clock(s) for s in (0, 41.6, 185, 3720, -3)] == ["0s", "42s", "3m05s", "1h02m", "0s"]

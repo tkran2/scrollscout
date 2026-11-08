@@ -71,12 +71,24 @@ def features_at_many(vol: Volume, points, workers: int = 4, level: int = LEVEL, 
     point.
     """
     rows = []
+    t0 = time.time()
     with ProcessPoolExecutor(workers) as pool:
         for i, (p, f) in enumerate(pool.map(_job, [(vol, p, level, half) for p in points])):
             rows.append({"zyx": p, "features": f})
             if log:
-                log(f"  [{i + 1}/{len(points)}] {vol.scroll} zyx={p} {f.get('secs')}s")
+                left = (time.time() - t0) / (i + 1) * (len(points) - i - 1)
+                log(f"  [{i + 1}/{len(points)}] {vol.scroll} zyx={p} {f.get('secs')}s, about {clock(left)} left")
     return rows
+
+
+def clock(secs: float) -> str:
+    """A duration for progress lines: 42s, 3m05s or 1h02m."""
+    s = int(round(max(0.0, secs)))
+    if s >= 3600:
+        return f"{s // 3600}h{s % 3600 // 60:02d}m"
+    if s >= 60:
+        return f"{s // 60}m{s % 60:02d}s"
+    return f"{s}s"
 
 
 class Calibration:
