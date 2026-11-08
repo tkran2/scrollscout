@@ -1,4 +1,4 @@
-"""Command line: ``scrollscout point | scan | near | seeds | export-vc3d | check-segment | atlas``."""
+"""Command line: ``scrollscout point | scan | near | seeds | export-vc3d | segments | check-segment | atlas``."""
 
 from __future__ import annotations
 
@@ -143,6 +143,24 @@ def cmd_near(a):
     print("# grow a patch from each (github.com/Bullo27/first-letters-survey):")
     print("\n".join(seed_commands(s)))
     print(f"all points -> {out}  (scrollscout export-vc3d {out} for VC3D)")
+
+
+def cmd_segments(a):
+    from .segment import published_segments
+
+    rows = published_segments(_catalog(a), a.scroll)
+    if not a.all:
+        rows = [r for r in rows if r["validated"]]
+    if a.urls:
+        for r in rows:
+            print(r["url"])
+        return
+    print(f"{'scroll':<13}{'segment':<46}{'volume':<16}{'um':>6}")
+    for r in rows:
+        note = "" if r["validated"] else "  (scan type not validated)"
+        print(f"{r['scroll']:<13}{r['segment'][:45]:<46}{r['volume']:<16}{r['voxel_um']:>6.2f}{note}")
+    print(f"{len(rows)} segment(s). Check them all: scrollscout check-segment "
+          f"$(scrollscout segments {a.scroll + ' ' if a.scroll else ''}--urls)")
 
 
 def _check_one(src, a, cat, cal, multi):
@@ -303,6 +321,12 @@ def main(argv=None):
     p.add_argument("--workers", type=_positive, default=4)
     p.add_argument("--out")
     p.set_defaults(fn=cmd_near)
+
+    p = sub.add_parser("segments", help="list the published segments that check-segment can check (one scroll, or all)")
+    p.add_argument("scroll", nargs="?", help="e.g. PHerc0814 (default: every scroll)")
+    p.add_argument("--all", action="store_true", help="also list segments on scan types the score was not validated on")
+    p.add_argument("--urls", action="store_true", help="print only their addresses, for check-segment $(...)")
+    p.set_defaults(fn=cmd_segments)
 
     p = sub.add_parser("check-segment", help="check a traced segment (tifxyz folder, OBJ, or open-data URL) "
                        "before ink detection: does it follow the sheet, and where does it run into crushed papyrus?")

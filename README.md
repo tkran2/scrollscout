@@ -223,6 +223,10 @@ scrollscout near PHerc1447 20250521151220 4144 2742 12557
 # check a traced segment (tifxyz folder, OBJ or open-data URL) before running ink detection on it
 scrollscout check-segment path/to/segment.tifxyz --png map.png
 
+# list a scroll's published segments, and check them all
+scrollscout segments PHerc0814
+scrollscout check-segment $(scrollscout segments PHerc0814 --urls) --csv PHerc0814.csv
+
 # scan a whole scroll volume: 128 sample points, ~5 min on 4 CPU cores, then seeds
 scrollscout scan PHerc0306B 20250521133212 --points 128 --out PHerc0306B.json
 scrollscout seeds PHerc0306B.json

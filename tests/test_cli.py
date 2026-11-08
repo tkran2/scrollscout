@@ -143,3 +143,16 @@ def test_json_to_stdout_keeps_stdout_machine_readable(tmp_path, monkeypatch, cap
     docs = [json.loads(line) for line in captured.out.splitlines()]  # every stdout line is JSON
     assert [d["summary"]["verdict"] for d in docs] == ["likely follows the sheet", "likely cuts across layers"]
     assert "1 of 2 likely follow their sheet" in captured.err and not (tmp_path / "-").exists()
+
+
+def test_segments_lists_checkable_segments_and_their_urls(monkeypatch, capsys):
+    tree = {
+        "PHerc0800/segments/": ["PHerc0800/segments/seg1/", "PHerc0800/segments/raw/"],
+        "PHerc0800/segments/seg1/mesh/": ["PHerc0800/segments/seg1/mesh/seg1-on-20250521135224-8.64um.tifxyz/"],
+    }
+    monkeypatch.setattr(segment, "list_prefixes", lambda prefix: tree.get(prefix, []))
+    main(["segments", "PHerc0800", "--urls"])
+    assert capsys.readouterr().out.split() == ["s3://vesuvius-challenge-open-data/PHerc0800/segments/seg1/"]
+    main(["segments", "PHerc0800"])
+    out = capsys.readouterr().out
+    assert "seg1" in out and "20250521135224" in out and "1 segment(s)" in out
