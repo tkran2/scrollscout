@@ -1,0 +1,18 @@
+# pip install pre-commit && pre-commit install: these checks then run on every commit.
+exclude: ^(atlas|atlas_dense|census|data|docs|results)/
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-added-large-files
+        args: ["--maxkb=1000"]
+  - repo: local
+    hooks:
+      - id: pyflakes
+        name: pyflakes
+        entry: python -m pyflakes
+        language: system
+        types: [python]

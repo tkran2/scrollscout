@@ -18,6 +18,8 @@ python -m pytest -q tests              # offline: no network, no GPU, about 2 se
 python -m pyflakes scrollscout scripts tests
 ```
 
+`pip install pre-commit && pre-commit install` runs the linter and whitespace checks on every commit.
+
 Every test runs offline. Code that reads the open-data bucket is tested by swapping the reads for
 in-memory data (see `tests/test_cli.py` and `tests/test_segment.py`), so please do the same for new
 features. The package supports Python 3.10 and later.
