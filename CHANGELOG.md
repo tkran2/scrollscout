@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.3 (8 November 2026)
+
+- New `scrollscout segments [SCROLL]` lists the published segments check-segment can check; with
+  `--urls` it feeds check-segment directly: `scrollscout check-segment $(scrollscout segments PHerc0814 --urls)`.
+- `check-segment --json -` writes one JSON line per segment to stdout (the readable summary moves to stderr).
+- Downloads back off between retries (0.5, 1 and 2 s) and retry throttling and server errors, so a long scan
+  survives a brief S3 hiccup.
+- Progress lines show the time left.
+- A tifxyz whose x, y and z grids differ in shape gets a clear error.
+- `python -m scrollscout` works like the `scrollscout` command.
+- Runnable examples in `examples/`; pre-commit hooks for lint and whitespace; CI also tries Python 3.14.
+- 52 offline tests.
+
 ## 0.2.2 (7 November 2026)
 
 - `--quiet` hides the per-point progress lines.
